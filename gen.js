@@ -53,6 +53,10 @@
   // 2026-11-08 から出す追加（過去の日の問題を変えないよう、日付で出し始める。V2DAY・kindsOn）
   // 出どころは各遺産の解説のページ（文化庁「文化遺産オンライン」・環境省「普遍的価値」）。確かめ方は共有フォルダ games/sekai-isan-more.md
   const V2DAY = "2026-11-08";
+  // 2026-12-22 に足した むずかしい3種類（v:3。上級が4種類だけで毎日ほぼ同じだった）。V3DAY より前の日には出さない
+  const V3DAY = "2026-12-25";
+  const sinceOf = (v) => (v >= 3 ? V3DAY : V2DAY);
+  const okOn = (o, date) => !o.v || date >= sinceOf(o.v);
   // ふくまれる場所（解説のページの構成資産の一覧から。今の c に足す）
   const C2 = { 4: ["清水寺", "延暦寺", "平等院", "二条城", "龍安寺", "天龍寺"], 8: ["薬師寺", "唐招提寺", "元興寺", "春日山原始林"], 9: ["輪王寺", "二荒山神社"], 10: ["中城城跡", "座喜味城跡", "斎場御嶽", "玉陵"],
     11: ["熊野本宮大社", "金剛峯寺", "金峯山寺", "那智大滝"], 13: ["熊谷家住宅", "温泉津"], 15: ["毛越寺", "無量光院跡"], 18: ["松下村塾", "韮山反射炉"], 21: ["大浦天主堂", "原城跡"],
@@ -104,6 +108,8 @@
     if (!q.opts.includes(q.ans) || new Set(q.opts).size !== q.opts.length) throw new Error("bad question " + kind + id);
     B.push({ key: kind + "|" + id, kind, ...q }); return true;
   }
+  // 決まった種で、条件を満たすまで作り直して n 問作る
+  function loop(kind, n, fn) { for (let i = 0, id = 0; i < n * 30 && id < n; i++) if (fn(rng(seedOf(`gen:${kind}:${i}`)), String(id))) id++; }
   const Q = (text) => ({ t: "q", text });
   const where = (s) => s.p.length > 3 ? `${s.p.slice(0, 3).join("・")}など${s.p.length}県` : s.p.join("・");
   const info = (s) => `${s.n}（${where(s)}・${s.y}年・${s.t}遺産）`;
@@ -176,6 +182,25 @@
     add("kazu", String(i), { scene: Q(i === 19 ? `「${s.n}」は、7か国のいくつの建築から成る？` : `「${s.n}」は、いくつの構成資産から成る？`), opts, ans: n + "件", at: [i], src: srcOf(s), fix: 1,
       why: `${s.n}は${n}件から成ります。` + (s.c.length ? `たとえば${s.c.join("・")}。` : "") }); });
 
+  // ── むずかしい（v:3。2026-12-25 から。表は上と同じ文化庁の一覧・文化遺産オンライン）──
+  // 3つ以上の世界遺産にかかわる都道府県（いくつもの県にまたがる遺産は、その県のどれにも数える）。ほかの3つは1つだけの県
+  const KENN = Object.fromEntries(PREFS.map((p) => [p, SITES.filter((s) => s.p.includes(p)).map((s) => s.n)]));
+  const MANY = PREFS.filter((p) => KENN[p].length >= 3), ONE = PREFS.filter((p) => KENN[p].length === 1);
+  loop("kenooi", 40, (R, id) => { const a = MANY[Math.floor(R() * MANY.length)], ds = pickN(R, ONE, 3);
+    return add("kenooi", id, { scene: Q("次のうち、3つ以上の世界遺産にかかわる都道府県は？"), opts: [a, ...ds], ans: a, at: KENN[a].map((n) => SITES.findIndex((s) => s.n === n)), src: ["list"], v: 3,
+      why: `${a}は${KENN[a].length}つ（${KENN[a].map((n) => n.replace(/地域の仏教建造物|の文化財|の宮都|及び.+|、.+/, "")).join("・")}）。ほかの3つの県は、遺産が1つだけです。` }); });
+  // 登録された年代（1990年代・2000年代・2010年代・2020年代。答えの年代の遺産は1つだけ、ほかの3つはちがう年代）
+  const DEC = (y) => Math.floor(y / 10) * 10;
+  loop("jidai", 60, (R, id) => { const i = Math.floor(R() * SITES.length), x = SITES[i], ds = pickN(R, SITES.filter((y) => DEC(y.y) !== DEC(x.y)), 3);
+    return add("jidai", id, { scene: Q(`次のうち、${DEC(x.y)}年代（${DEC(x.y)}〜${DEC(x.y) + 9}年）に登録された世界遺産は？`), opts: [x.n, ...ds.map((d) => d.n)], ans: x.n, at: [i, ...ds.map((d) => SITES.indexOf(d))], src: ["list"], v: 3,
+      why: `${x.n}は${x.y}年の登録です。ほかは、${ds.map((d) => `${d.n.replace(/地域の仏教建造物|の文化財|の宮都|及び.+|、.+/, "")}＝${d.y}年`).join("・")}です。` }); });
+  // ふくまれない場所（3つはその遺産の構成資産、1つはほかの遺産の構成資産）
+  const PLACES = SITES.map((s, i) => [...s.c, ...(C2[i] || [])]);
+  const RICH = SITES.map((_, i) => i).filter((i) => PLACES[i].length >= 3);
+  loop("fukumanai", 40, (R, id) => { const i = RICH[Math.floor(R() * RICH.length)], s = SITES[i], three = pickN(R, PLACES[i], 3), j = pickN(R, SITES.map((_, k) => k).filter((k) => k !== i && PLACES[k].length), 1)[0], odd = pickN(R, PLACES[j], 1)[0];
+    return add("fukumanai", id, { scene: Q(`次のうち、「${s.n}」にふくまれない場所は？`), opts: [odd, ...three], ans: odd, at: [i, j], src: ["list", "bunka"], v: 3,
+      why: `${odd}は「${SITES[j].n}」の一部です。ほかの3つ（${three.join("・")}）は「${s.n}」の一部です。` }); });
+
   // 種類：id・難しさ・帳に出す名前・見るところ（ヒント1）
   const KINDS = [
     { id: "toku", lv: 0, name: "特徴から当てる", look: "建物か、山や森か、島か。書いてあるものの形を思いうかべましょう。" },
@@ -191,6 +216,9 @@
     { id: "narabe", lv: 2, name: "登録の順", look: "いちばん古いものと、いちばん新しいものを先に決めましょう。" },
     { id: "onaji", lv: 2, name: "同じ年の仲間", look: "1993年・1996年・2011年・2021年は、2件以上が登録されました。" },
     { id: "kazu", lv: 2, name: "いくつから成る", look: "寺1つではなく、まわりの場所もまとめて1つの遺産になります。" },
+    { id: "kenooi", lv: 2, v: 3, name: "遺産が多い県", look: "いくつもの県にまたがる遺産は、その県のどれにも数えます。" },
+    { id: "jidai", lv: 2, v: 3, name: "登録の年代", look: "最初は1993年（4件）。2011年と2021年は2件ずつ登録されました。" },
+    { id: "fukumanai", lv: 2, v: 3, name: "ふくまれない場所", look: "3つは同じ遺産の一部です。寺・城・山などの組み合わせを考えましょう。" },
   ];
   B.forEach((q) => { q.lv = KINDS.find((k) => k.id === q.kind).lv; });
   const BY = Object.fromEntries(KINDS.map((k) => [k.id, k]));
@@ -206,20 +234,25 @@
       mame: (!q.nomame && q.at && q.at.length === 1 && MAME[q.at[0]] && MAME[q.at[0]][seedOf("mame:" + tag) % MAME[q.at[0]].length]) || "" };
   }
   // 2026-11-08 より前の日は、追加の種類・問題を出さない（過去の日の問題を変えない）
-  const kindsOn = (lv, date) => KINDS.filter((k) => k.lv === lv && (!k.v || date >= V2DAY)).map((k) => k.id);
-  const pickKey = (R, kind, date) => { const ks = B.filter((q) => q.kind === kind && (!q.v || date >= V2DAY)).map((q) => q.key); return ks[Math.floor(R() * ks.length)]; };
+  const kindsOn = (lv, date) => KINDS.filter((k) => k.lv === lv && okOn(k, date)).map((k) => k.id);
+  const pickKey = (R, kind, date) => { const ks = B.filter((q) => q.kind === kind && okOn(q, date)).map((q) => q.key); return ks[Math.floor(R() * ks.length)]; };
 
+  // 上級の種類。V3DAY より前の日は昔のまま（今日のむずかしいと別の種類をでたらめに）。
+  // V3DAY からは、むずかしい種類（7）を日ごとに3つずつ回して選ぶ（hardPick：前の日と重ならない）。今日のむずかしい1問は、上級に出ない種類から選ぶ
+  const hardPick = (date, pool, n) => { const p = pool.slice().sort((x, y) => seedOf("hard-order:" + x) - seedOf("hard-order:" + y)), s = (Math.floor(Date.parse(date) / 864e5) * n) % p.length; return Array.from({ length: Math.min(n, p.length) }, (_, i) => p[(s + i) % p.length]); };
+  const hardKinds = (date) => (date >= V3DAY ? hardPick(date, kindsOn(2, date), 3) : null);
   // 今日の5問（やさしい2・ふつう2・むずかしい1）。種類は重ねない
   function dailyTags(date) {
-    const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOn(0, date), 2), m = pickN(R, kindsOn(1, date), 2), h = pickN(R, kindsOn(2, date), 1);
+    const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOn(0, date), 2), m = pickN(R, kindsOn(1, date), 2), hk = hardKinds(date) || [], h = pickN(R, kindsOn(2, date).filter((x) => !hk.includes(x)), 1);
     return [...e, ...m, ...h].map((id) => pickKey(R, id, date));
   }
   // 上級の3問（むずかしいだけ・今日の5問のむずかしいとは別の種類）
   function hardTags(date) {
-    const dh = BANK[dailyTags(date)[4]].kind, R = rng(seedOf("hard:" + date)), h = pickN(R, kindsOn(2, date).filter((x) => x !== dh), 3);
+    const R = rng(seedOf("hard:" + date)); let h = hardKinds(date);
+    if (!h) { const dh = BANK[dailyTags(date)[4]].kind; h = pickN(R, kindsOn(2, date).filter((x) => x !== dh), 3); }
     return h.map((id) => pickKey(R, id, date));
   }
 
-  const G = { KINDS, BY, LV, SRC, SITES, TYPES, PREFS, YEARS, C2, MAME, MAMEQ, NEAR, V2DAY, kindsOn, BANK, keysOf, kindsOf, seedOf, rng, make, dailyTags, hardTags, pickN };
+  const G = { KINDS, BY, LV, SRC, SITES, TYPES, PREFS, YEARS, C2, MAME, MAMEQ, NEAR, V2DAY, V3DAY, kindsOn, BANK, keysOf, kindsOf, seedOf, rng, make, dailyTags, hardTags, pickN };
   if (typeof module !== "undefined" && module.exports) module.exports = G; else root.ISAN = G;
 })(typeof self !== "undefined" ? self : this);
