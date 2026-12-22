@@ -86,6 +86,9 @@ const TWO = new Set(["shurui", "saki"]); // 2つから選ぶ種類
       if (ok.length !== 1 || ok[0] !== P.ans) why.push(`並びの答え（${ok.join("/")}）`); }
     if (k === "onaji") { if (!isS(nm) || !P.opts.every(isS) || P.opts.filter((o) => BYN[o].y === BYN[nm].y).length !== 1 || BYN[P.ans].y !== BYN[nm].y || P.opts.includes(nm)) why.push("同じ年"); }
     if (k === "kazu") { const ns = P.opts.map((o) => parseInt(o)); if (!isS(nm) || !BYN[nm].k || P.ans !== BYN[nm].k + "件" || ns.some((x, i) => i && x <= ns[i - 1])) why.push("いくつから成る"); }
+    if (k === "kenooi") { const cnt = (pf) => T.filter((r) => r[1].split("・").includes(pf)).length; if (!P.opts.every((o) => cnt(o) > 0) || cnt(P.ans) < 3 || P.opts.filter((o) => cnt(o) >= 2).length !== 1 || P.opts.filter((o) => cnt(o) === 1).length !== 3 || q.v !== 3 || !P.why.includes(P.ans + "は" + cnt(P.ans) + "つ")) why.push("遺産が多い県の答え"); }
+    if (k === "jidai") { const d = parseInt(t.match(/(\d{4})年代/)?.[1]), dec = (n) => Math.floor(BYN[n].y / 10) * 10; if (!d || !P.opts.every(isS) || P.opts.filter((o) => dec(o) === d).length !== 1 || dec(P.ans) !== d || q.v !== 3) why.push("登録の年代の答え"); }
+    if (k === "fukumanai") { const places = (n) => [...BYN[n].c, ...(BYN[n].c2 || [])], mine = places(nm), others = T.map((r) => r[0]).filter((n) => n !== nm); if (!isS(nm) || P.opts.filter((o) => mine.includes(o)).length !== 3 || mine.includes(P.ans) || !others.some((n) => places(n).includes(P.ans)) || q.v !== 3 || new Set(P.opts).size !== 4) why.push("ふくまれない場所の答え"); }
     if (!P.at || !P.at.length || P.at.some((i) => !G.SITES[i])) why.push("正解のあとの札が無い");
     else if (isS(P.ans) && !P.at.includes(G.SITES.findIndex((s) => s.n === P.ans))) why.push("札に答えの遺産が無い");
     if (why.length) bad.push(q.key + "：" + why.join("・"));
@@ -94,7 +97,7 @@ const TWO = new Set(["shurui", "saki"]); // 2つから選ぶ種類
   check("問題：とことん・練習で出る問題は300問以上（好きなだけ遊んでも、すぐに同じ問題にならない）", all.length >= 300, all.length);
   const per = G.KINDS.map((k) => [k.id, G.keysOf(k.id).length]).filter(([, n]) => n < 10);
   check("問題：どの種類も10問以上ある", per.length === 0, per.join(" "));
-  check("問題：種類は13（やさしい4・ふつう5・むずかしい4。豆知識からは 2026-11-08 から）", G.KINDS.length === 13 && [0, 1, 2].map((l) => G.kindsOf(l).length).join() === "4,5,4", [0, 1, 2].map((l) => G.kindsOf(l).length).join());
+  check("問題：種類は16（やさしい4・ふつう5・むずかしい7。豆知識からは 2026-11-08 から、むずかしい3つは 2026-12-25 から）", G.KINDS.length === 16 && [0, 1, 2].map((l) => G.kindsOf(l).length).join() === "4,5,7", [0, 1, 2].map((l) => G.kindsOf(l).length).join());
   check("知らない key（constructor など）は問題にしない", G.make("constructor") === null && G.make("__proto__") === null && G.make("toString") === null);
   const longLook = G.KINDS.filter((k) => [...k.look].length > 45).map((k) => k.id);
   check("ヒントは45字以内（やさしい日本語。一文を短く）", !longLook.length, longLook.join(","));
@@ -123,13 +126,22 @@ const TWO = new Set(["shurui", "saki"]); // 2つから選ぶ種類
     if (i < 60) [...dk, ...hk].forEach((k) => cover.add(k));
   }
   check("今日の5問（やさしい2・ふつう2・むずかしい1、種類は重ねない）と上級（むずかしい3・今日のむずかしいと別）を3年分作れる", bad.length === 0, bad.slice(0, 5).join(","));
-  check("2か月のうちに13種類が全部出る・前の日と同じ5問の日が無い", cover.size === 13 && sameAsPrev === 0, `${cover.size}種類・前の日と同じ ${sameAsPrev}日`);
+  check("2か月のうちに16種類が全部出る（2026-12-25 から上級にも新しい3種類）・前の日と同じ5問の日が無い", cover.size === 16 && sameAsPrev === 0, `${cover.size}種類・前の日と同じ ${sameAsPrev}日`);
   // 過去の日の問題を変えない：はじめの日の5問を控えと比べる（gen.js・BANK を変えたら、ここが落ちる）
   check("過去の日の問題が変わらない（第1回 2026-11-07 の5問と上級）", JSON.stringify([G.dailyTags("2026-11-07"), G.hardTags("2026-11-07")]) === FIRST_DAY, JSON.stringify([G.dailyTags("2026-11-07"), G.hardTags("2026-11-07")]));
   // 追加の種類・問題は 2026-11-08 から（それより前の日は前のまま）。前の800日に出ない・あとの日には出る
   { let early = 0, late = 0; for (let i = 0; i < 800; i++) { const d = new Date(Date.parse("2026-11-07") - i * 864e5).toISOString().slice(0, 10); for (const t of [...G.dailyTags(d), ...G.hardTags(d)]) if (G.BANK[t].v) early++; }
     for (let i = 0; i < 400; i++) { const d = new Date(Date.parse("2026-11-08") + i * 864e5).toISOString().slice(0, 10); for (const t of [...G.dailyTags(d), ...G.hardTags(d)]) if (G.BANK[t].v) late++; }
     check("追加の問題（豆知識から・ふくまれる場所の追加）は 2026-11-08 から出る（前の日の問題は変わらない）", early === 0 && late > 100, `前 ${early}・後 ${late}`); }
+  { // 上級の種類（2026-12-25 から）：前の日の上級と同じ種類を出さない（上級の種類が4つだけで、毎日ほぼ同じだった。2026-12-22）。過去の日は変えない
+    const kd2 = (d) => G.hardTags(d).map((t) => G.BANK[t].kind), day = (i) => new Date(Date.parse(G.V3DAY) + i * 864e5).toISOString().slice(0, 10);
+    let rep = 0, tot = 0, dh = 0; const cnt = {}, cov = new Set();
+    for (let i = 1; i < 800; i++) { const a = kd2(day(i - 1)), b = kd2(day(i)); rep += b.filter((k) => a.includes(k)).length; tot += 3; b.forEach((k) => { cnt[k] = (cnt[k] || 0) + 1; if (i < 60) cov.add(k); }); if (b.includes(G.BANK[G.dailyTags(day(i))[4]].kind)) dh++; }
+    check("上級：2026-12-25 から、前の日の上級と同じ種類を1つも出さない・むずかしい7種類が2か月のうちに全部出る・今日のむずかしいと別", rep === 0 && cov.size === 7 && Object.keys(cnt).length === 7 && dh === 0 && Math.min(...Object.values(cnt)) > tot / 3 / 7 * 0.9, `重なり ${rep}/${tot}・${cov.size}種類・今日と同じ ${dh}日`);
+    let early = 0, late = 0; for (let i = -400; i < 0; i++) early += [...G.dailyTags(day(i)), ...G.hardTags(day(i))].filter((t) => G.BANK[t].v === 3).length;
+    for (let i = 0; i < 200; i++) late += [...G.dailyTags(day(i)), ...G.hardTags(day(i))].filter((t) => G.BANK[t].v === 3).length;
+    check("上級：足した3種類（v:3）は 2026-12-25 より前の日には出ず、その日からは出る（過去の日は変えない）", early === 0 && late > 200, `前 ${early}・後 ${late}`);
+  }
   { const withM = Object.keys(G.BANK).filter((t) => G.make(t).mame).length; check("正解のあとの豆知識が、遺産1つの問題の多くに出る（40字以内）", withM >= 250, withM); }
 }
 // ---- 2. ファイルの中身 ----
